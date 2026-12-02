@@ -1,0 +1,25 @@
+[tasks]
+register_prove prove
+register_cover cover
+
+[options]
+prove: mode prove
+prove: depth 8
+cover: mode cover
+cover: depth 32
+timeout 90
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+plugin -i slang
+read_slang --top register_formal rp_fifo.sv rp_irq.sv rp_spi_engine.sv regipulse_core.sv register_formal.sv
+prep -top register_formal
+
+[files]
+rtl/rp_fifo.sv
+rtl/rp_irq.sv
+rtl/rp_spi_engine.sv
+rtl/regipulse_core.sv
+formal/register_formal.sv

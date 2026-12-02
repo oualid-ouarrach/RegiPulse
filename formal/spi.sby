@@ -1,0 +1,30 @@
+[tasks]
+spi_prove prove
+spi_bmc progress bmc
+spi_cover cover
+spi_progress_cover progress cover
+
+[options]
+prove: mode prove
+bmc: mode bmc
+bmc: depth 42
+cover: mode cover
+spi_cover: depth 16
+spi_progress_cover: depth 42
+timeout 90
+
+[engines]
+prove: abc pdr
+bmc: smtbmc bitwuzla
+cover: smtbmc bitwuzla
+
+[script]
+plugin -i slang
+spi_prove: read_slang --top spi_formal rp_spi_engine.sv spi_formal.sv
+spi_cover: read_slang --top spi_formal rp_spi_engine.sv spi_formal.sv
+progress: read_slang --top spi_formal -G CHECK_PROGRESS=1 rp_spi_engine.sv spi_formal.sv
+prep -top spi_formal
+
+[files]
+rtl/rp_spi_engine.sv
+formal/spi_formal.sv

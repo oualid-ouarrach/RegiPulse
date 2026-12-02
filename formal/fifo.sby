@@ -1,0 +1,28 @@
+[tasks]
+fifo_depth1_prove d1 prove
+fifo_depth1_cover d1 cover
+fifo_depth3_prove d3 prove
+fifo_depth3_cover d3 cover
+fifo_depth8_prove d8 prove
+fifo_depth8_cover d8 cover
+
+[options]
+prove: mode prove
+prove: depth 6
+cover: mode cover
+cover: depth 20
+timeout 90
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+plugin -i slang
+d1: read_slang --top fifo_formal -G DEPTH=1 rp_fifo.sv fifo_formal.sv
+d3: read_slang --top fifo_formal -G DEPTH=3 rp_fifo.sv fifo_formal.sv
+d8: read_slang --top fifo_formal -G DEPTH=8 rp_fifo.sv fifo_formal.sv
+prep -top fifo_formal
+
+[files]
+rtl/rp_fifo.sv
+formal/fifo_formal.sv

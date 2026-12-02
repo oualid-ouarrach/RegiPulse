@@ -1,0 +1,22 @@
+[tasks]
+apb_prove prove
+apb_cover cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 12
+timeout 90
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+plugin -i slang
+read_slang --top apb_formal rp_apb_bridge.sv apb_formal.sv
+prep -top apb_formal
+
+[files]
+rtl/rp_apb_bridge.sv
+formal/apb_formal.sv
