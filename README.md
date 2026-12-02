@@ -1,59 +1,97 @@
 # RegiPulse
 
-RegiPulse is a configurable SystemVerilog SPI master for SoC integration.
-The APB4 and AXI4-Lite wrappers share the same SPI core and register map.
+**ASIC IP Design and Pre-Silicon Verification**
+
+RegiPulse is a configurable SPI master peripheral for SoC integration, developed in SystemVerilog. It supports APB4 and AXI4-Lite through two wrappers that share the same SPI core and register map.
+
+## Architecture
 
 ![RegiPulse architecture](assets/architecture.svg)
 
-- Full-duplex SPI in modes 0–3, with 1–32 bits per frame and either bit order.
-- Programmable clock divider and 1–16 active-low chip selects.
-- Independent 32-bit TX and RX FIFOs, each configurable from 1 to 255 words.
-- Maskable interrupts for transfer completion, FIFO errors, invalid accesses and abort.
-- Zero-wait APB4 and AXI4-Lite with independent read and write response channels.
+- Full-duplex SPI with all four modes (0–3).
+- Configurable frame size (1–32 bits) and MSB-first or LSB-first transmission.
+- Programmable clock divider and 1–16 chip selects.
+- Independent 32-bit TX and RX FIFOs, configurable from 1 to 255 words.
+- Interrupts for transfer completion, FIFO errors, invalid accesses and aborts.
+- Zero-wait-state APB4 and AXI4-Lite with independent channels and backpressure support.
 
-One START command consumes one TX word. A completed frame queues the RX
-word when space is available. Software can abort a frame and keep other
-words queued. See the [specification](docs/specification.md) and
-[register map](docs/register-map.md) for integration details.
+The [register map](docs/register-map.md) and [design specification](docs/specification.md) describe the software interface and peripheral behavior.
 
 ## Verification
 
-The directed benches run on Verilator and Icarus. The advanced UVM suite
-uses APB4, AXI4-Lite and SPI agents, an independent register and FIFO model,
-and a scoreboard. SymbiYosys checks selected safety, progress and
-reachability properties.
+The verification environment combines directed RTL tests, SystemVerilog Assertions, UVM constrained-random tests and formal verification.
+
+- APB4, AXI4-Lite and SPI UVM agents with an independent reference model and scoreboard.
+- Directed tests for FIFO boundaries, interrupts, SPI modes, reset and abort.
+- Multi-seed regression, functional coverage, RTL code coverage and fault injection.
+- Formal safety and reachability checks, with bounded progress checks.
+
+### Verification results
+
+| Check | Result |
+| --- | ---: |
+| Directed integration scenarios | 13/13 passed |
+| UVM regression | 40/40 seeds passed |
+| Bus transactions | 50,316 |
+| Completed SPI frames | 4,521 |
+| Functional coverage | 226/226 bins (100%) |
+| RTL line coverage | 97.44% |
+| RTL branch coverage | 100% |
+| RTL toggle coverage | 98.68% |
+| Fault-injection checks | 4/4 detected |
+| Formal verification | 19/19 tasks passed |
+| Yosys structural checks | 0 problems reported |
+
+These are recorded development results. Functional coverage is measured against the defined transaction-based bins; formal results apply to the documented configurations and assumptions.
+
+See the [advanced verification report](reports/advanced-verification.md) and [formal verification report](reports/formal.md) for details.
+
+### Simulation waveforms
+
+**SPI modes 0–3**
+
+![SPI timing](assets/spi-modes.svg)
+
+**FIFO and interrupt behavior**
+
+![FIFO and interrupt behavior](assets/fifo-interrupt.svg)
+
+## Run the tests
+
+The validated environment is Debian 13 with open-source tools: Verilator, Icarus Verilog, Accellera UVM, Yosys and SymbiYosys. Follow the [toolchain setup](docs/toolchain.md), then run:
 
 ```sh
 make check
 make test-iverilog
 make uvm
+make structural
 make regression
 make coverage
+make uvm-negative
 make formal
 ```
 
-The [toolchain guide](docs/toolchain.md) describes setup, quick and full
-targets, fault injection and individual-seed reruns. Reports and logs are
-generated under `build/`. See the [advanced verification results](reports/advanced-verification.md)
-and [formal scope](reports/formal.md) for measurements and assumptions.
+Logs and generated results are saved under `build/`.
 
-### Simulation waveforms
+## Project structure
 
-![SPI modes 0 to 3](assets/spi-modes.svg)
+```text
+rtl/                Synthesizable SystemVerilog design
+assertions/         SystemVerilog Assertions
+tests/              Directed testbenches
+verification/uvm/   UVM agents, model and scenarios
+formal/             Formal properties and proof tasks
+scripts/            Build and verification scripts
+docs/               Technical documentation
+reports/            Verification results
+assets/             Architecture and timing diagrams
+```
 
-![AXI4-Lite handshakes](assets/axil-handshake.svg)
+## Next steps
 
-![FIFO and interrupt behavior](assets/fifo-interrupt.svg)
-
-## Source layout
-
-| Directory | Contents |
-| --- | --- |
-| `rtl/` | Synthesizable wrappers and SPI core |
-| `assertions/` and `tests/` | Bound assertions and directed testbenches |
-| `verification/uvm/` | UVM agents, reference model and scenarios |
-| `formal/` | SymbiYosys tasks and property harnesses |
-| `docs/` and `reports/` | Design specifications and verification records |
+- Embedded C driver and RTL co-simulation.
+- Technology mapping, gate-level simulation and scan testing.
+- SKY130 physical implementation, timing, power and area analysis.
 
 ## License
 
