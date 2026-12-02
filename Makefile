@@ -5,9 +5,12 @@ VERILATOR ?= verilator
 IVERILOG ?= iverilog
 VVP ?= vvp
 YOSYS ?= yosys
+SBY ?= sby
 PYTHON ?= python3
 BUILD_DIR ?= build
 JOBS ?= 2
+REGRESSION_JOBS ?= $(JOBS)
+REGRESSION_TIMEOUT ?= 120
 
 COMPONENT_RTL := rtl/rp_fifo.sv rtl/rp_spi_engine.sv
 RTL_SOURCES := $(COMPONENT_RTL) rtl/rp_irq.sv rtl/regipulse_core.sv \
@@ -17,8 +20,14 @@ ASSERTIONS := assertions/regipulse_properties.sv
 COMPONENT_TB := tests/tb_components.sv
 DIRECTED_TB := tests/tb_regipulse.sv
 VERILATOR_TB_FLAGS := --binary --timing --assert -Wno-TIMESCALEMOD -j $(JOBS)
+UVM_ADV_DIR := $(abspath $(BUILD_DIR))/uvm-advanced
+UVM_ADV_BIN := $(UVM_ADV_DIR)/obj/Vrp_advanced_top
+UVM_ADV_SOURCES := $(wildcard verification/uvm/*.sv verification/uvm/*.vlt)
+REGRESSION := $(PYTHON) scripts/regression.py --apb "$(UVM_ADV_BIN)" --axil "$(UVM_ADV_BIN)" \
+              --jobs $(REGRESSION_JOBS) --timeout $(REGRESSION_TIMEOUT)
 
-.PHONY: check lint test test-components test-directed test-iverilog structural waves uvm clean
+.PHONY: check lint test test-components test-directed test-iverilog structural waves uvm \
+        uvm-build regression coverage uvm-negative formal verification-quick verification-full clean
 
 check: lint test
 
@@ -68,6 +77,34 @@ waves: test-directed
 uvm:
 	VERILATOR="$(VERILATOR)" BUILD_DIR="$(abspath $(BUILD_DIR))/uvm" \
 		UVM_JOBS="$(JOBS)" ./scripts/run_uvm.sh $(RTL_SOURCES)
+
+$(UVM_ADV_BIN): $(RTL_SOURCES) $(UVM_ADV_SOURCES) scripts/run_uvm.sh Makefile
+	VERILATOR="$(VERILATOR)" BUILD_DIR="$(UVM_ADV_DIR)" UVM_JOBS="$(JOBS)" \
+		RP_UVM_TARGET=advanced RP_UVM_BUILD_ONLY=1 \
+		UVM_CACHE_DIR="$(abspath $(BUILD_DIR))/uvm/uvm-core" \
+		./scripts/run_uvm.sh $(RTL_SOURCES)
+
+uvm-build: $(UVM_ADV_BIN)
+
+regression: uvm-build
+	$(REGRESSION) --output "$(BUILD_DIR)/regression" --profile quick $(REGRESSION_OPTIONS)
+
+coverage: uvm-build
+	$(REGRESSION) --output "$(BUILD_DIR)/coverage" --profile full --coverage \
+		--minimum-functional 95 $(REGRESSION_OPTIONS)
+
+uvm-negative: uvm-build
+	$(REGRESSION) --output "$(BUILD_DIR)/negative" --negative $(REGRESSION_OPTIONS)
+
+formal:
+	$(PYTHON) scripts/run_formal.py --build-dir "$(abspath $(BUILD_DIR))/formal" \
+		--sby "$(SBY)" --yosys "$(YOSYS)" --jobs "$(JOBS)" $(FORMAL_ARGS)
+
+verification-quick: check test-iverilog uvm structural uvm-negative
+	$(MAKE) coverage REGRESSION_OPTIONS='--profile quick'
+	$(MAKE) formal FORMAL_ARGS=--quick
+
+verification-full: check test-iverilog uvm structural waves coverage uvm-negative formal
 
 clean:
 	rm -rf "$(BUILD_DIR)"

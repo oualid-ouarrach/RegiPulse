@@ -1,0 +1,22 @@
+[tasks]
+irq_prove prove
+irq_cover cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 10
+timeout 90
+
+[engines]
+prove: abc pdr
+cover: smtbmc bitwuzla
+
+[script]
+plugin -i slang
+read_slang --top irq_formal rp_irq.sv irq_formal.sv
+prep -top irq_formal
+
+[files]
+rtl/rp_irq.sv
+formal/irq_formal.sv

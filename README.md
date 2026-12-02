@@ -1,112 +1,98 @@
 # RegiPulse
 
-ASIC IP Design and Pre-Silicon Verification
+**ASIC IP Design and Pre-Silicon Verification**
 
-RegiPulse is a configurable SPI master peripheral for SoC integration, developed in SystemVerilog. It supports two bus interfaces, APB4 and AXI4-Lite, using the same SPI core and register map.
-
-The project is currently in development. The RTL and initial verification are implemented.
+RegiPulse is a configurable SPI master peripheral for SoC integration, developed in SystemVerilog. It supports APB4 and AXI4-Lite through two wrappers that share the same SPI core and register map.
 
 ## Architecture
 
 ![RegiPulse architecture](assets/architecture.svg)
 
-The design contains a bus interface, a register bank, TX and RX FIFOs, an SPI engine and an interrupt controller.
+- Full-duplex SPI with all four modes (0–3).
+- Configurable frame size (1–32 bits) and MSB-first or LSB-first transmission.
+- Programmable clock divider and 1–16 chip selects.
+- Independent 32-bit TX and RX FIFOs, configurable from 1 to 255 words.
+- Interrupts for transfer completion, FIFO errors, invalid accesses and aborts.
+- Zero-wait-state APB4 and AXI4-Lite with independent channels and backpressure support.
 
-### Main features
-
-- Full-duplex SPI communication with modes 0, 1, 2 and 3.
-- Configurable frame size from 1 to 32 bits and MSB-first or LSB-first transmission.
-- Programmable SPI clock divider and 1 to 16 chip selects.
-- Separate 32-bit TX and RX FIFOs, configurable from 1 to 255 entries each.
-- Interrupts for transfer completion, FIFO errors, invalid accesses and aborted transfers.
-- APB4 zero-wait-state accesses and independent AXI4-Lite read and write channels with backpressure support.
-
-One START command transfers one word from the TX FIFO. The received word is stored in the RX FIFO. An active transfer can be aborted without clearing the remaining queued data.
-
-## Register map
-
-| Offset | Register | Access | Description |
-| --- | --- | --- | --- |
-| 0x00 | CTRL | RW | SPI mode, frame size, bit order and chip select |
-| 0x04 | DIV | RW | SPI clock divider |
-| 0x08 | CMD | WO | Start, abort and FIFO flush |
-| 0x0C | STATUS | RO | Busy and FIFO status |
-| 0x10 | TXDATA | WO | Write data to TX FIFO |
-| 0x14 | RXDATA | RO | Read and pop data from RX FIFO |
-| 0x18 | LEVEL | RO | FIFO entry counts |
-| 0x1C | IRQ_STATUS | W1C | Pending interrupt flags |
-| 0x20 | IRQ_ENABLE | RW | Interrupt enable bits |
-| 0x24 | ID | RO | Peripheral identification |
-
-RW: read/write, RO: read-only, WO: write-only, W1C: write one to clear.
+The [register map](docs/register-map.md) and [design specification](docs/specification.md) describe the software interface and peripheral behavior.
 
 ## Verification
 
-The RTL is tested using self-checking SystemVerilog testbenches, an independent SPI slave model and SystemVerilog Assertions (SVA). An initial UVM environment includes an APB agent, sequencer, driver, monitor and scoreboard.
+The verification environment combines directed RTL tests, SystemVerilog Assertions, UVM constrained-random tests and formal verification.
+
+- APB4, AXI4-Lite and SPI UVM agents with an independent reference model and scoreboard.
+- Directed tests for FIFO boundaries, interrupts, SPI modes, reset and abort.
+- Multi-seed regression, functional coverage, RTL code coverage and fault injection.
+- Formal safety and reachability checks, with bounded progress checks.
+
+### Verification results
 
 | Check | Result |
-| --- | --- |
-| Verilator lint | Passed for both bus interfaces |
-| FIFO component tests | Passed at depths 1, 3 and 255 |
-| SPI component tests | 10 frames passed, including maximum divider |
-| Directed integration tests | 13 scenarios passed on Verilator and Icarus |
-| SVA | 12 properties checked with Verilator |
-| UVM smoke test | 13 APB transactions, 1 SPI frame, 0 errors and 0 fatals |
-| Yosys structural checks | 0 problems reported for both wrappers |
+| --- | ---: |
+| Directed integration scenarios | 13/13 passed |
+| UVM regression | 40/40 seeds passed |
+| Bus transactions | 50,316 |
+| Completed SPI frames | 4,521 |
+| Functional coverage | 226/226 bins (100%) |
+| RTL line coverage | 97.44% |
+| RTL branch coverage | 100% |
+| RTL toggle coverage | 98.68% |
+| Fault-injection checks | 4/4 detected |
+| Formal verification | 19/19 tasks passed |
+| Yosys structural checks | 0 problems reported |
 
-The directed tests cover the four SPI modes, bus transactions, FIFO boundaries, interrupt handling, AXI backpressure, abort and reset during a transfer.
+These are recorded development results. Functional coverage is measured against the defined transaction-based bins; formal results apply to the documented configurations and assumptions.
 
-The UVM and Yosys results are recorded development results. GitHub Actions currently runs lint and the directed RTL tests with both simulators.
+See the [advanced verification report](reports/advanced-verification.md) and [formal verification report](reports/formal.md) for details.
 
 ### Simulation waveforms
 
-![SPI modes 0 to 3](assets/spi-modes.svg)
+**SPI modes 0–3**
 
-![AXI4-Lite handshakes](assets/axil-handshake.svg)
+![SPI timing](assets/spi-modes.svg)
+
+**FIFO and interrupt behavior**
 
 ![FIFO and interrupt behavior](assets/fifo-interrupt.svg)
 
-## Tools
-
-SystemVerilog, UVM 2020.3.1, Verilator 5.048, Icarus Verilog 12.0, Yosys, Python, GNU Make and GitHub Actions. The flow uses free and open-source tools.
-
 ## Run the tests
 
-The provided setup targets x86-64 Linux (Debian 13). From the repository root:
+The validated environment is Debian 13 with open-source tools: Verilator, Icarus Verilog, Accellera UVM, Yosys and SymbiYosys. Follow the [toolchain setup](docs/toolchain.md), then run:
 
 ```sh
-./scripts/install_simulators.sh
-export PATH="$PWD/.toolchain/bin:$PATH"
 make check
 make test-iverilog
-make waves
+make uvm
+make structural
+make regression
+make coverage
+make uvm-negative
+make formal
 ```
 
-Run the UVM smoke test with `make uvm`. With Yosys installed and available on PATH, run `make structural`.
-
-Simulation logs and generated waveforms are saved in `build/`.
+Logs and generated results are saved under `build/`.
 
 ## Project structure
 
 ```text
-rtl/            SystemVerilog design
-assertions/     SVA properties
-tests/          RTL testbenches
-verification/   UVM environment
-scripts/        Setup and simulation scripts
-docs/           Design and verification documentation
-reports/        Development results
-assets/         Architecture and simulation diagrams
+rtl/                Synthesizable SystemVerilog design
+assertions/         SystemVerilog Assertions
+tests/              Directed testbenches
+verification/uvm/   UVM agents, model and scenarios
+formal/             Formal properties and proof tasks
+scripts/            Build and verification scripts
+docs/               Technical documentation
+reports/            Verification results
+assets/             Architecture and timing diagrams
 ```
 
 ## Next steps
 
-- Extend UVM verification to AXI4-Lite and SPI, with randomized tests.
-- Measure functional and code coverage, and add formal verification.
-- Develop an embedded C driver and test it with the RTL.
-- Perform technology mapping, gate-level simulation and scan testing.
-- Explore SKY130 physical implementation and measure timing, power and area.
+- Embedded C driver and RTL co-simulation.
+- Technology mapping, gate-level simulation and scan testing.
+- SKY130 physical implementation, timing, power and area analysis.
 
 ## License
 
-Apache License 2.0.
+Apache License 2.0. See [LICENSE](LICENSE).

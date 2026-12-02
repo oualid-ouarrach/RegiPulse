@@ -2,63 +2,37 @@
 
 ## Phase 1 · RTL foundation
 
-The implementation is tracked on `feat/rtl-foundation`. Use
-`git log -1 --oneline` to identify the checked-out revision.
+The validated baseline is commit `91800dd`. A fresh Cloud run reproduced
+lint, directed RTL simulation with Verilator and Icarus,
+the APB4 UVM smoke, Yosys structural checks and waveform generation.
 
-| Area | State | Evidence |
-| --- | --- | --- |
-| Functional and register specification | Implemented | [Specification](../docs/specification.md), [register map](../docs/register-map.md) |
-| APB4 and AXI4-Lite RTL | Validated | Both public tops pass Verilator lint and Yosys structural checks |
-| SPI and FIFO components | Validated | Self-checking timing, FIFO and recovery tests passed in two simulators |
-| Interrupt, error and reset behavior | Validated | Directed scenarios and 12 bound SVA properties passed |
-| UVM toolchain and APB smoke | Validated | Observed transactions and simulator details below |
-| Requirements mapping | Implemented | [Traceability matrix](../docs/traceability.md) |
-| GitHub Actions | Configured | [Workflow](../.github/workflows/rtl.yml) passed actionlint 1.7.12. Its commands passed in a clean Debian 13 container. A hosted run requires publication. |
+The directed integration bench passes 13 scenarios with 12 bound
+assertions on Verilator. The component benches check FIFO depths 1, 3 and
+255 and 10 SPI frames, including the maximum divider. The smoke checks
+13 APB4 transfers and one full-duplex SPI frame.
 
-### Measurements
+## Combined Phase 2 and 3 · Advanced digital verification
 
-- The component test exercised 10 SPI frames, including the maximum clock
-  divider, and FIFO depths 1, 3 and 255.
-- The directed integration test completed 13 scenarios in 16.270 µs of
-  simulated time. It checked independent SPI transmit and receive values,
-  bus timing, FIFO boundaries, simultaneous receive and pop, IRQ event
-  priority, abort and recovery. Verilator 5.048 and Icarus 12.0 passed both
-  this test and the component test.
-- Accellera UVM 2020.3.1 on Verilator 5.048 and 5.055-devel observed 13 APB
-  transfers and one mode-0 SPI frame in 730 ns with zero UVM errors and zero
-  fatals on both simulators.
-  The SPI slave captured `0xa6` and returned `0x3d`. In a separate run,
-  the deliberately altered expected ID raised one scoreboard error and the
-  simulator exited with status 1.
-- Yosys 0.71+77 reported zero structural problems for either top. The
-  process-lowered design has 327 APB and 373 AXI4-Lite RTLIL cells at default
-  parameters. These counts come from the generic frontend before technology
-  mapping.
-- The [waveform plots](../assets/) derive from the directed simulation VCD.
-  Icarus and Verilator produced byte-identical SVG plots.
-  `make waves` regenerates them under `build/waves/`.
-
-### Known limitations
-
-- Icarus runs the procedural checks. Verilator executes the bound concurrent
-  assertions. Icarus 12 emits a conservative sensitivity-list notice for the
-  register decode `always_comb`.
-- The UVM smoke exercises one APB-driven mode-0 SPI frame. The AXI4-Lite and
-  SPI UVM agents, coverage metrics and formal proofs remain open.
-- The pinned UVM library emits two notices about the DPI-disabled build
-  and the resulting component-name validation limits.
-
-## Remaining work
-
-| Milestone | Pending validation |
+| Area | Verification |
 | --- | --- |
-| A · UVM regression | AXI4-Lite and SPI agents, reference model, scoreboard extension and multi-seed execution |
-| B · Verification depth | Functional, cross and code coverage, documented exclusions, formal properties, fault injection and recovery |
-| C · Software integration | Portable C driver, unit tests, real RTL co-simulation and automotive sensor example |
-| D · Synthesis and DFT | Technology mapping, gate-level simulation, educational scan and scan-mode tests |
-| E · Physical implementation | SKY130 floorplan through routing, STA and physical checks, experimental GDSII, measured PPA trade-offs |
-| F · Release | Full regression, reproducibility check, documentation and v1.0 release review |
+| UVM | Shared APB4 and AXI4-Lite environment, reactive SPI slave, pin monitor and transaction scoreboard |
+| Regression | 20 independent seeds per wrapper, with transaction counts and per-seed logs |
+| Functional coverage | 226 of 226 defined reachable bins across the full regression |
+| RTL code coverage | Native Verilator line, branch and toggle measurements |
+| Fault detection and recovery | Deliberate scoreboard mismatch and first-frame MISO corruption on both wrappers |
+| Formal | 19 passing tasks covering FIFO, SPI, register core, interrupts, APB4 and AXI4-Lite |
+| CI | Workflow includes quick simulation, coverage and formal tasks with saved evidence |
 
-Milestone A is the next implementation step. Start with an independent
-transaction-level SPI model and AXI4-Lite and SPI monitors so the regression
-can correlate bus traffic with serial traffic.
+The [engineering report](advanced-verification.md) records command and
+test results. The [formal report](formal.md) documents proof methods,
+bounds, assumptions and reachability. The [verification plan](../docs/verification-plan.md)
+and [requirements matrix](../docs/traceability.md) describe the checks.
+
+## Remaining milestones
+
+| Milestone | Pending work |
+| --- | --- |
+| Software integration | Portable C driver, unit tests, RTL co-simulation and a sensor example |
+| Synthesis and DFT | Technology mapping, gate-level simulation, educational scan and scan-mode tests |
+| Physical implementation | SKY130 floorplan, routing, timing and physical checks, plus measured power, performance and area |
+| Release | Release-candidate regression, reproducibility review and versioned publication |

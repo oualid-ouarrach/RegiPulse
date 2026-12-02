@@ -12,4 +12,7 @@ interface rp_apb_if (input logic clk, input logic rst_n);
   logic        ready;
   logic        error;
   logic        irq;
+
+  longint unsigned cycle = 0;
+  always @(posedge clk) cycle <= cycle + 1;
 endinterface

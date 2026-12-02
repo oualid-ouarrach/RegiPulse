@@ -17,18 +17,63 @@ jobs:
   rtl:
     runs-on: ubuntu-24.04
     container: debian:13
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Install system dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git g++ make perl python3 libreadline8t64
+          apt-get install -y --no-install-recommends ca-certificates curl git g++ make perl python3 libreadline8t64 util-linux xz-utils z3 zstd
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Install pinned simulators
+      - name: Cache pinned tools and UVM source
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .toolchain/packages
+            .toolchain/oss-cad-suite
+            build/uvm/uvm-core
+          key: regipulse-debian13-x64-oss-20261123-${{ hashFiles('scripts/install_simulators.sh', 'scripts/run_uvm.sh') }}
+      - name: Install pinned simulators and formal tools
         run: |
           ./scripts/install_simulators.sh
+          if [ ! -x .toolchain/oss-cad-suite/bin/sby ]; then
+            archive="$RUNNER_TEMP/oss-cad-suite-linux-x64-20261123.tgz"
+            curl --fail --silent --show-error --location --retry 3 \
+              https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-11-23/oss-cad-suite-linux-x64-20261123.tgz \
+              -o "$archive"
+            printf '%s  %s\n' c01d93f2f9091ba7eeb18540334fa0aaefa843b343cbdd627fd7669391de47ba "$archive" | sha256sum --check
+            tar -xzf "$archive" -C .toolchain
+          fi
+          echo "$PWD/.toolchain/oss-cad-suite/bin" >> "$GITHUB_PATH"
           echo "$PWD/.toolchain/bin" >> "$GITHUB_PATH"
       - name: Lint and run RTL simulation
         run: make check
       - name: Run independent simulator
         run: make test-iverilog
+      - name: Run UVM smoke
+        run: make uvm
+      - name: Run seeded UVM coverage and fault checks
+        run: |
+          make coverage REGRESSION_OPTIONS='--profile quick'
+          make uvm-negative
+      - name: Run structural and formal checks
+        run: |
+          make structural
+          make formal FORMAL_ARGS=--quick
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: regipulse-verification
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            build/*.log
+            build/uvm/*.log
+            build/uvm-advanced/*.log
+            build/coverage/
+            build/negative/
+            build/formal/**/*.json
+            build/formal/**/*.md
+            build/formal/**/*.log
+            build/formal/**/logfile.txt
+            build/formal/**/*.vcd
